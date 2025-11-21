@@ -1,4 +1,4 @@
-# Auth Service
+# Orchestration Service
 
 Gateway and orchestrator service for the Dependency Scanner microservices platform.
 
