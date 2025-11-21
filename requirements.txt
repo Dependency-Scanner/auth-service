@@ -8,4 +8,4 @@ pyjwt==2.8.0
 ntplib==0.4.0
 pytz==2023.3
 python-multipart==0.0.6
-
+python-logging-loki>=0.3.1

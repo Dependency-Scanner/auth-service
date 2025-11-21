@@ -1,11 +1,12 @@
 """Logging configuration with IST timezone and Apache CLF format"""
 import logging
 import sys
+import logging_loki
+import pytz
+import os
+
 from datetime import datetime
 from logging import Formatter, StreamHandler
-
-import pytz
-
 
 class ISTFormatter(Formatter):
     """Custom formatter that uses IST timezone"""
@@ -19,39 +20,6 @@ class ISTFormatter(Formatter):
         else:
             s = dt.strftime("%Y-%m-%d %H:%M:%S %z")
         return s
-
-
-class ApacheCLFHandler(StreamHandler):
-    """Handler that formats logs in Apache Combined Log Format"""
-    
-    def emit(self, record):
-        """Emit log record in Apache CLF format"""
-        try:
-            ist = pytz.timezone("Asia/Kolkata")
-            timestamp = datetime.fromtimestamp(record.created, ist).strftime(
-                "%d/%b/%Y:%H:%M:%S %z"
-            )
-            
-            # Apache CLF format: %h %l %u %t "%r" %>s %b
-            # Simplified version for our use case
-            log_line = (
-                f'{record.remote_addr if hasattr(record, "remote_addr") else "-"} '
-                f'{record.remote_user if hasattr(record, "remote_user") else "-"} '
-                f'{record.auth_user if hasattr(record, "auth_user") else "-"} '
-                f'[{timestamp}] '
-                f'"{record.method if hasattr(record, "method") else "-"} '
-                f'{record.path if hasattr(record, "path") else "-"} '
-                f'{record.protocol if hasattr(record, "protocol") else "-"}" '
-                f'{record.status_code if hasattr(record, "status_code") else "-"} '
-                f'{record.content_length if hasattr(record, "content_length") else "-"}'
-            )
-            
-            msg = self.format(record)
-            stream = self.stream
-            stream.write(log_line + "\n")
-            stream.flush()
-        except Exception:
-            self.handleError(record)
 
 
 def setup_logging() -> logging.Logger:
@@ -73,8 +41,24 @@ def setup_logging() -> logging.Logger:
         '"module": "%(name)s", "function": "%(funcName)s", "line": %(lineno)d}'
     )
     console_handler.setFormatter(formatter)
-    
     logger.addHandler(console_handler)
+    
+    loki_api_url = "https://logs-prod-028.grafana.net/loki/api/v1/push"
+    loki_user_id = os.getenv("LOKI_USER_ID", "default_user")
+    loki_auth_token = os.getenv("LOKI_AUTH_TOKEN", "default_token")
+    
+    loki_tags = {
+            "service": "auth-service"
+        }
+    
+    loki_handler = logging_loki.LokiHandler(
+            url=loki_api_url,
+            tags=loki_tags,
+            auth=(loki_user_id, loki_auth_token),
+            version="1",
+        )
+    loki_handler.setLevel(logging.INFO)
+    logger.addHandler(loki_handler)
     
     return logger
 
